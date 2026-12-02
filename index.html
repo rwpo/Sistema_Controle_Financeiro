@@ -506,24 +506,68 @@
                     </div>
                 </div>
 
-                <!-- GRÁFICOS DE RISCO E YOY -->
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- GRÁFICO DE RISCO -->
+                <div class="grid grid-cols-1 gap-8">
                     <div class="bg-slate-100 rounded-2xl p-6 border-2 border-slate-300 shadow-xl text-gray-900">
                         <h3 class="text-base font-black text-gray-900 mb-4">Alocação Atual por Risco</h3>
                         <div class="h-64 relative flex items-center justify-center">
                             <canvas id="riskChart"></canvas>
                         </div>
                     </div>
+                </div>
 
-                    <div class="bg-gray-900 rounded-2xl p-6 border-2 border-gray-700 shadow-xl space-y-4">
-                        <div class="flex justify-between items-center border-b-2 border-gray-800 pb-3">
-                            <h3 class="text-base font-extrabold text-white">Comparativo Anual (YoY) & Histórico Mensal</h3>
-                            <select id="yoy-year-select" onchange="updateYoYChart()" class="bg-gray-950 border border-gray-600 text-white font-bold text-xs rounded-xl px-3 py-1.5">
+                <!-- RELATÓRIO 1: COMPARATIVO ANUAL (YoY) -->
+                <div class="bg-gray-900 rounded-2xl p-6 border-2 border-emerald-500/60 shadow-xl space-y-6">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b-2 border-gray-800 pb-4">
+                        <div>
+                            <h3 class="text-lg font-black text-white flex items-center space-x-3">
+                                <i class="fa-solid fa-chart-column text-emerald-400 text-xl"></i>
+                                <span>Relatório 1 — Comparativo Anual (YoY)</span>
+                            </h3>
+                            <p class="text-xs text-gray-400 mt-1">Comparação mensal entre o ano selecionado e o ano anterior com consolidado anual.</p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <label for="yoy-year-select" class="text-xs font-bold text-gray-300">Ano Base:</label>
+                            <select id="yoy-year-select" onchange="updateYoYChart()" class="bg-gray-950 border-2 border-gray-600 text-white font-bold text-xs rounded-xl px-3 py-1.5">
                             </select>
                         </div>
-                        <div class="h-60 relative">
-                            <canvas id="yoyChart"></canvas>
+                    </div>
+
+                    <div id="yoy-annual-summary" class="grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
+
+                    <div class="h-64 relative">
+                        <canvas id="yoyChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- RELATÓRIO 2: HISTÓRICO MENSAL (SALDO ATUAL VS. SALDO DO ÚLTIMO DIA DO MÊS ANTERIOR) -->
+                <div class="bg-gray-900 rounded-2xl p-6 border-2 border-blue-500/60 shadow-xl space-y-6">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b-2 border-gray-800 pb-4">
+                        <div>
+                            <h3 class="text-lg font-black text-white flex items-center space-x-3">
+                                <i class="fa-solid fa-arrows-left-right text-blue-400 text-xl"></i>
+                                <span>Relatório 2 — Histórico Mensal (Saldo Atual vs. Saldo Final do Mês Anterior)</span>
+                            </h3>
+                            <p class="text-xs text-gray-400 mt-1">Exibe a diferença exata entre o saldo atual e o saldo consolidado do último dia do mês anterior.</p>
                         </div>
+                        <div class="bg-blue-950/60 border border-blue-500/60 rounded-xl px-4 py-2 text-right">
+                            <p class="text-[10px] font-bold text-blue-300 uppercase">Diferença vs. Último Mês Fechado</p>
+                            <p id="monthly-diff-highlight" class="text-sm font-black font-mono text-white">R$ 0,00</p>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs text-white">
+                            <thead class="bg-gray-950 text-white uppercase text-[10px] font-black border-b-2 border-gray-800">
+                                <tr>
+                                    <th class="py-3 px-4">Mês/Ano</th>
+                                    <th class="py-3 px-4 text-right">Saldo Final Mês Anterior</th>
+                                    <th class="py-3 px-4 text-right">Saldo Atual</th>
+                                    <th class="py-3 px-4 text-right">Diferença (Saldo Atual - Mês Anterior)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="monthly-diff-tbody" class="divide-y divide-gray-800 font-mono"></tbody>
+                        </table>
                     </div>
                 </div>
             </section>
@@ -1036,12 +1080,15 @@
             document.getElementById("pension-monthly-tbody").innerHTML = "";
             document.getElementById("pension-annual-tbody").innerHTML = "";
             document.getElementById("projection-history-tbody").innerHTML = "";
+            document.getElementById("monthly-diff-tbody").innerHTML = "";
+            document.getElementById("yoy-annual-summary").innerHTML = "";
 
             document.getElementById("metric-total-initial").innerText = "R$ 0,00";
             document.getElementById("metric-total-current").innerText = "R$ 0,00";
             document.getElementById("metric-unrealized-profit").innerText = "R$ 0,00";
             document.getElementById("metric-unrealized-yield").innerText = "+0,00%";
             document.getElementById("metric-realized-profit").innerText = "R$ 0,00";
+            document.getElementById("monthly-diff-highlight").innerText = "R$ 0,00";
 
             if (riskChartInstance) { riskChartInstance.destroy(); riskChartInstance = null; }
             if (comparisonBalancePieInstance) { comparisonBalancePieInstance.destroy(); comparisonBalancePieInstance = null; }
@@ -1179,12 +1226,11 @@
 
             let netYield = totalCurrent - totalBase;
             const sortedMonths = Object.keys(historicalSnapshots).sort();
-            if (sortedMonths.length > 0) {
-                const prevMonthKey = sortedMonths[sortedMonths.length - 1];
-                if (prevMonthKey < yearMonthKey) {
-                    const prevTotalCurrent = historicalSnapshots[prevMonthKey].totalCurrent || totalBase;
-                    netYield = totalCurrent - prevTotalCurrent;
-                }
+            const prevMonths = sortedMonths.filter(m => m < yearMonthKey);
+            if (prevMonths.length > 0) {
+                const prevMonthKey = prevMonths[prevMonths.length - 1];
+                const prevTotalCurrent = historicalSnapshots[prevMonthKey].totalCurrent ?? totalBase;
+                netYield = totalCurrent - prevTotalCurrent;
             }
 
             historicalSnapshots[yearMonthKey] = {
@@ -1226,9 +1272,10 @@
             if (!historicalSnapshots[currentYearMonth]) {
                 let netYield = totalCurrent - totalBase;
                 const sortedMonths = Object.keys(historicalSnapshots).sort();
-                if (sortedMonths.length > 0) {
-                    const prevMonthKey = sortedMonths[sortedMonths.length - 1];
-                    const prevTotalCurrent = historicalSnapshots[prevMonthKey].totalCurrent || totalBase;
+                const prevMonths = sortedMonths.filter(m => m < currentYearMonth);
+                if (prevMonths.length > 0) {
+                    const prevMonthKey = prevMonths[prevMonths.length - 1];
+                    const prevTotalCurrent = historicalSnapshots[prevMonthKey].totalCurrent ?? totalBase;
                     netYield = totalCurrent - prevTotalCurrent;
                 }
 
@@ -1268,6 +1315,7 @@
             updateCharts();
             populateYearSelector();
             updateYoYChart();
+            renderMonthlyDiffReport();
             populateParamYearSelector();
             calculateDailyAndYearProjection();
             populateProjectionHistoryYearSelector();
@@ -2147,7 +2195,7 @@
             const prevMonths = sortedMonths.filter(m => m < monthVal);
             if (prevMonths.length > 0) {
                 const prevMonthKey = prevMonths[prevMonths.length - 1];
-                const prevTotalCurrent = historicalSnapshots[prevMonthKey].totalCurrent || totalBase;
+                const prevTotalCurrent = historicalSnapshots[prevMonthKey].totalCurrent ?? totalBase;
                 netYield = totalCurrent - prevTotalCurrent;
             }
 
@@ -2155,7 +2203,6 @@
 
             try {
                 await db.collection(getUserCollectionPath("history_snapshots")).doc(monthVal).set(historicalSnapshots[monthVal]);
-                // Grava também um snapshot de performance diária/projeção junto ao fechamento
                 await saveDailyProjectionSnapshot(null, true);
                 showToast(`Fechamento de ${monthVal} e snapshot de projeção salvos com sucesso!`);
                 closeClosingModal();
@@ -2555,6 +2602,7 @@
             select.innerHTML = Array.from(yearsSet).sort((a,b) => b-a).map(y => `<option value="${y}" ${y === currentYear ? 'selected' : ''}>${y}</option>`).join('');
         }
 
+        /* --- RELATÓRIO 1: COMPARATIVO ANUAL (YoY) --- */
         function updateYoYChart() {
             if (!yoyChartInstance) return;
             const selYear = parseInt(document.getElementById('yoy-year-select').value) || new Date().getFullYear();
@@ -2564,14 +2612,111 @@
 
             for (let m = 1; m <= 12; m++) {
                 const ms = String(m).padStart(2, '0');
-                if (historicalSnapshots[`${selYear}-${ms}`]) currData[m-1] = historicalSnapshots[`${selYear}-${ms}`].yield || 0;
-                if (historicalSnapshots[`${prevYear}-${ms}`]) prevData[m-1] = historicalSnapshots[`${prevYear}-${ms}`].yield || 0;
+                if (historicalSnapshots[`${selYear}-${ms}`]) currData[m-1] = historicalSnapshots[`${selYear}-${ms}`].totalCurrent ?? 0;
+                if (historicalSnapshots[`${prevYear}-${ms}`]) prevData[m-1] = historicalSnapshots[`${prevYear}-${ms}`].totalCurrent ?? 0;
             }
+
+            const lastCurrVal = [...currData].reverse().find(v => v > 0) || 0;
+            const lastPrevVal = [...prevData].reverse().find(v => v > 0) || 0;
+            const diffAnnual = lastCurrVal - lastPrevVal;
+            const pctAnnual = lastPrevVal > 0 ? (diffAnnual / lastPrevVal) * 100 : 0;
+
+            const summaryEl = document.getElementById('yoy-annual-summary');
+            if (summaryEl) {
+                summaryEl.innerHTML = `
+                    <div class="bg-black/50 p-4 rounded-xl border border-gray-800">
+                        <p class="text-[11px] font-bold text-gray-400 uppercase">Último Saldo em ${selYear}</p>
+                        <p class="text-lg font-black font-mono text-emerald-400 mt-1">${formatCurrency(lastCurrVal)}</p>
+                    </div>
+                    <div class="bg-black/50 p-4 rounded-xl border border-gray-800">
+                        <p class="text-[11px] font-bold text-gray-400 uppercase">Último Saldo em ${prevYear}</p>
+                        <p class="text-lg font-black font-mono text-gray-200 mt-1">${formatCurrency(lastPrevVal)}</p>
+                    </div>
+                    <div class="bg-black/50 p-4 rounded-xl border border-gray-800">
+                        <p class="text-[11px] font-bold text-gray-400 uppercase">Diferença Anual (${selYear} vs ${prevYear})</p>
+                        <p class="text-lg font-black font-mono ${diffAnnual >= 0 ? 'text-emerald-400' : 'text-red-400'} mt-1">
+                            ${diffAnnual >= 0 ? '+' : ''}${formatCurrency(diffAnnual)} (${diffAnnual >= 0 ? '+' : ''}${pctAnnual.toFixed(2)}%)
+                        </p>
+                    </div>
+                `;
+            }
+
             yoyChartInstance.data.datasets[0].label = `Ano ${selYear}`;
             yoyChartInstance.data.datasets[0].data = currData;
             yoyChartInstance.data.datasets[1].label = `Ano ${prevYear}`;
             yoyChartInstance.data.datasets[1].data = prevData;
             yoyChartInstance.update();
+        }
+
+        /* --- RELATÓRIO 2: HISTÓRICO MENSAL (SALDO ATUAL VS. SALDO DO ÚLTIMO DIA DO MÊS ANTERIOR) --- */
+        function renderMonthlyDiffReport() {
+            const tbody = document.getElementById('monthly-diff-tbody');
+            const highlightEl = document.getElementById('monthly-diff-highlight');
+            if (!tbody) return;
+
+            const active = investments.filter(i => i.status === 'active');
+            const totalCurrentPortfolio = active.reduce((acc, curr) => acc + curr.currentBalance, 0);
+            const totalBasePortfolio = active.reduce((acc, curr) => acc + (curr.baseValue !== undefined ? curr.baseValue : curr.initialValue), 0);
+
+            const sortedMonths = Object.keys(historicalSnapshots).sort((a, b) => a.localeCompare(b));
+            if (sortedMonths.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-gray-400 font-sans">Nenhum histórico mensal registrado até o momento.</td></tr>`;
+                if (highlightEl) highlightEl.innerText = formatCurrency(0);
+                return;
+            }
+
+            const rows = sortedMonths.map((monthKey, idx) => {
+                const prevMonthKey = idx > 0 ? sortedMonths[idx - 1] : null;
+                const prevClosingBalance = prevMonthKey
+                    ? (historicalSnapshots[prevMonthKey].totalCurrent ?? totalBasePortfolio)
+                    : totalBasePortfolio;
+
+                // Para o mês mais recente, usa o saldo atual da carteira ativa; para meses anteriores, usa o saldo consolidado do mês
+                const isLatestMonth = idx === sortedMonths.length - 1;
+                const currentBalanceRef = isLatestMonth
+                    ? totalCurrentPortfolio
+                    : (historicalSnapshots[monthKey].totalCurrent ?? totalCurrentPortfolio);
+
+                const diffVal = currentBalanceRef - prevClosingBalance;
+                const diffPct = prevClosingBalance > 0 ? (diffVal / prevClosingBalance) * 100 : 0;
+                const [y, m] = monthKey.split('-');
+                const prevLabel = prevMonthKey ? `${prevMonthKey.split('-')[1]}/${prevMonthKey.split('-')[0]}` : 'Saldo Base Inicial';
+
+                return {
+                    monthKey,
+                    label: `${m}/${y}`,
+                    prevLabel,
+                    prevClosingBalance,
+                    currentBalanceRef,
+                    diffVal,
+                    diffPct
+                };
+            });
+
+            const latestRow = rows[rows.length - 1];
+            if (highlightEl && latestRow) {
+                const sign = latestRow.diffVal >= 0 ? '+' : '';
+                highlightEl.className = `text-sm font-black font-mono ${latestRow.diffVal >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+                highlightEl.innerText = `${sign}${formatCurrency(latestRow.diffVal)} (${sign}${latestRow.diffPct.toFixed(2)}%)`;
+            }
+
+            tbody.innerHTML = rows.slice().reverse().map(r => {
+                const isPos = r.diffVal >= 0;
+                return `
+                    <tr class="hover:bg-gray-800 transition-colors">
+                        <td class="py-3 px-4 font-bold text-white">${r.label}</td>
+                        <td class="py-3 px-4 text-right text-gray-300">
+                            ${formatCurrency(r.prevClosingBalance)}
+                            <span class="block text-[10px] text-gray-400 font-sans">Ref: ${r.prevLabel}</span>
+                        </td>
+                        <td class="py-3 px-4 text-right text-white font-bold">${formatCurrency(r.currentBalanceRef)}</td>
+                        <td class="py-3 px-4 text-right font-bold ${isPos ? 'text-emerald-400' : 'text-red-400'}">
+                            ${isPos ? '+' : ''}${formatCurrency(r.diffVal)}
+                            <span class="block text-[10px] font-semibold">(${isPos ? '+' : ''}${r.diffPct.toFixed(2)}%)</span>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
         }
 
         function formatCurrency(val) { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0); }
